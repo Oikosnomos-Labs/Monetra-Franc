@@ -28,7 +28,7 @@ def run_counterfactual_grid(
     delta_i_grid: list[float],
     v_grid: list[float],
     params: FrancParams | None = None,
-    t_max: float = 35.0,
+    t_max: float = 5.0,
     dt: float = 0.01,
 ) -> dict[str, object]:
     """Simulate a batch of policy counterfactuals in parallel using jax.vmap."""

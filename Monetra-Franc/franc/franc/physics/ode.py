@@ -118,7 +118,7 @@ def simulate_trajectory(
     v: float | jax.Array,
     z: float | jax.Array,
     params: FrancParams,
-    t_max: float = 40.0,
+    t_max: float = 5.0,
     dt: float = 0.01,
 ) -> tuple[jax.Array, jax.Array]:
     """Integrate the 1D master ODE via compiled jax.lax.scan RK4."""
@@ -142,7 +142,7 @@ def simulate_batch(
     v_batch: jax.Array,
     z_batch: jax.Array,
     params: FrancParams,
-    t_max: float = 40.0,
+    t_max: float = 5.0,
     dt: float = 0.01,
 ) -> tuple[jax.Array, jax.Array]:
     """Vectorized batch trajectory simulation over multiple scenarios via jax.vmap."""

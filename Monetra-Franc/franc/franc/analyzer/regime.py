@@ -8,9 +8,11 @@ from franc.physics.params import FrancParams
 
 
 def classify_regime(s: float, params: FrancParams) -> str:
-    """Classify real-sector fragility s into Region I, II, or III."""
+    """Classify real-sector fragility s into Region I, Boundary, II, or III."""
     s_rev = float(params.s_rev)
     s_crit = float(params.s_crit)
+    if abs(s - s_rev) < 1e-9:
+        return "Boundary (s = s_rev): Neutral"
     if s < s_rev:
         return "Region I: Normal Transmission"
     if s < s_crit:

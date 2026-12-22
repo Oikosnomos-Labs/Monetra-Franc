@@ -59,9 +59,9 @@ Monetra-Franc/
     │   ├── balance_sheet/
     │   │   ├── __init__.py
     │   │   └── aggregator.py      # R_{j,t} -> s_t (exact indicator & differentiable sigmoid)
-    │   ├── data_core/
-    │   │   ├── __init__.py
-    │   │   └── fred_loader.py     # Public FRED CSV loader + train-only zero-leakage normalization
+    │   └── data_core/
+    │       ├── __init__.py
+    │       └── fred_loader.py     # Public FRED & World Bank loaders + train-only zero-leakage splits
     │   └── analyzer/
     │       ├── __init__.py
     │       ├── regime.py          # Active Region I/II/III detector & 4-channel drift attribution
@@ -69,7 +69,8 @@ Monetra-Franc/
     ├── benchmarks/
     │   ├── README.md
     │   ├── test_franc_lapisan1.py # Standalone Layer-1 mathematical audit (M2, M5, M7, M8)
-    │   └── bench_us2008_gfc.py    # Strict zero-leakage US 2008 GFC (Bernanke era) benchmark
+    │   ├── bench_us2008_gfc.py    # Strict zero-leakage US 2008 GFC (Bernanke era) benchmark
+    │   └── bench_multi_crisis.py  # 5-year multi-crisis zero-leakage suite (US, Italy, Indonesia)
     ├── notebooks/
     │   └── README.md
     └── tests/
@@ -107,7 +108,12 @@ python benchmarks/test_franc_lapisan1.py
 
 # 3. Strict zero-leakage US 2008 GFC benchmark (fetches official FRED CSVs & caches to data/fred_cache)
 python benchmarks/bench_us2008_gfc.py
+
+# 4. Multi-crisis 5-year zero-leakage suite (US 2001, US 2008, Italy Eurozone, Indonesia Taper Tantrum + 2020 diagnostics)
+python benchmarks/bench_multi_crisis.py
 ```
+
+Default continuous forecast horizon is **`t_max = 5.0` years** (aligned with real financial cycles; `M8` analytical test explicitly uses `t_max = 35.0`).
 
 *TPU Note:* `Monetra Franc` runs natively on TPU (`float32`). Exact `float64` tolerances (`1e-12` / `1e-9`) are enforced automatically on CPU/GPU and relaxed gracefully to `1e-6` on TPU hardware.
 
