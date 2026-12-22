@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "monetra-franc"
+version = "0.1.0"
+description = "Monetra Franc (Gen 0 / Paper 0): Pure JAX White-Box Three-Region Monetary Transmission & Saddle-Node Bifurcation Engine"
+readme = "../README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+authors = [
+  { name = "Yovan F. Maitlen" },
+  { name = "Sean Aaron. O" },
+]
+dependencies = [
+  "jax>=0.4.28",
+  "optax>=0.2.2",
+  "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0",
+  "sympy>=1.12",
+]
+
+[project.scripts]
+franc = "franc.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["franc*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v"

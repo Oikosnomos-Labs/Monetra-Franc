@@ -1,0 +1,12 @@
+Monetra Franc (Gen 0 / Paper 0)
+Copyright 2026 Oikosnomos Labs (Yovan F. Maitlen & Sean Aaron. O)
+
+This product includes software and public data foundations developed by:
+- JAX (Google LLC) — Apache License 2.0
+- Optax (DeepMind Technologies Limited) — Apache License 2.0
+- NumPy (NumPy Developers) — BSD 3-Clause License
+- Federal Reserve Economic Data (FRED), Federal Reserve Bank of St. Louis
+  (publicly accessible series: DRBLACBS, DRSFRMACBS, FEDFUNDS, WALCL, DRTSCILM, EXCSRESNS)
+
+Oikosnomos Labs is an independent quantitative economics laboratory and is not
+affiliated with or endorsed by Google, DeepMind, or the Federal Reserve System.

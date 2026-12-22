@@ -1,0 +1,55 @@
+"""Monetra Franc (Gen 0 / Paper 0) — Pure JAX White-Box Macro-Financial Engine."""
+
+from franc.physics import (
+    FrancParams,
+    baseline_params,
+    raw_to_structural,
+    structural_to_raw,
+    connectivity,
+    mu0,
+    monetary_sensitivity,
+    transition_rates,
+    rhs_ode,
+    rk4_step,
+    simulate_trajectory,
+    simulate_batch,
+    cubic_coeffs,
+    cubic_discriminant,
+    interior_equilibria,
+    find_z_crit,
+    safety_margin,
+    saddle_node_normal_form,
+)
+from franc.balance_sheet import liquidity_stress_ratio, aggregate_fragility
+from franc.analyzer import classify_regime, explain_state, rollout_episode, fit_episode
+from franc.pipeline import run_regime_diagnosis, run_counterfactual_grid, compare_actual_vs_no_structural
+
+__all__ = [
+    "FrancParams",
+    "baseline_params",
+    "raw_to_structural",
+    "structural_to_raw",
+    "connectivity",
+    "mu0",
+    "monetary_sensitivity",
+    "transition_rates",
+    "rhs_ode",
+    "rk4_step",
+    "simulate_trajectory",
+    "simulate_batch",
+    "cubic_coeffs",
+    "cubic_discriminant",
+    "interior_equilibria",
+    "find_z_crit",
+    "safety_margin",
+    "saddle_node_normal_form",
+    "liquidity_stress_ratio",
+    "aggregate_fragility",
+    "classify_regime",
+    "explain_state",
+    "rollout_episode",
+    "fit_episode",
+    "run_regime_diagnosis",
+    "run_counterfactual_grid",
+    "compare_actual_vs_no_structural",
+]

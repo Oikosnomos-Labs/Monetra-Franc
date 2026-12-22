@@ -1,0 +1,127 @@
+# Monetra Franc (Gen 0 / Paper 0)
+
+**White-Box Structural Macro-Financial AI for Three-Region Monetary Transmission in Pure Differentiable JAX**
+
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](franc/LICENSE)
+[![Built with JAX](https://img.shields.io/badge/Built%20with-JAX-orange.svg)](https://github.com/jax-ml/jax)
+[![Split: Zero-Leakage Temporal](https://img.shields.io/badge/Split-Zero--Leakage%202--Period-E2AC02.svg)](#strict-zero-leakage-protocol)
+[![Website](https://img.shields.io/badge/Lab-oikosnomoslabs.vercel.app-111111.svg)](https://oikosnomoslabs.vercel.app)
+
+---
+
+## Overview
+
+**Monetra Franc** (`Fr`) is the Paper 0 deterministic structural core from **Oikosnomos Labs** (Malang, Indonesia), built around *The Yovan–Sean Framework*. Implemented purely in differentiable **JAX** and **Optax**, it contains **only engine code, unit tests, and zero-leakage crisis benchmarks** (no black-box neural networks, no plotting clutter).
+
+Instead of fitting opaque correlations, `Monetra Franc` encodes exact corporate balance-sheet solvency aggregation, Three-Region monetary transmission ($s_{\text{rev}} = 0.15$, $s_{\text{crit}} = 0.40$), and saddle-node bifurcation mechanics ($z_{\text{crit}} = 0.477125$) directly into `jax.jit` / `jax.lax.scan` / `jax.vmap` primitives—training only **12 economically interpretable structural parameters**.
+
+---
+
+## Architecture — Four Coupled Layers
+
+```text
+Input (Corporate Balance-Sheet Distress s_0 + External Shock z_t + Policy Rate Δi_t & Liquidity v_t)
+   │
+   ▼
+Layer 01 │ franc/balance_sheet/  — Firm-level liquidity stress R_{j,t} -> aggregate fragility s_t ∈ [0, 1]
+   │
+   ▼
+Layer 02 │ franc/physics/        — Master 1D ODE, C(s), Three-Region Γ̃(s), exact cubic & saddle-node fold
+   │
+   ▼
+Layer 03 │ franc/data_core/      — Official FRED loader with strict train-only zero-leakage scalers
+   │
+   ▼
+Layer 04 │ franc/analyzer/       — White-box 4-channel attribution, Optax calibration & counterfactuals
+```
+
+---
+
+## Repository Structure
+
+```text
+Monetra-Franc/
+├── README.md
+└── franc/
+    ├── LICENSE
+    ├── NOTICE
+    ├── pyproject.toml
+    ├── .gitignore
+    ├── franc/
+    │   ├── __init__.py
+    │   ├── cli.py
+    │   ├── pipeline.py
+    │   ├── physics/
+    │   │   ├── __init__.py
+    │   │   ├── params.py          # FrancParams PyTree + softplus/sigmoid (rho0(1) > 0)
+    │   │   ├── ode.py             # C(s), mu0, Gamma_tilde, RK4 (jax.lax.scan + jax.vmap)
+    │   │   └── bifurcation.py     # Exact cubic P(s;z), Vieta, Delta_3(z), z_crit, normal form
+    │   ├── balance_sheet/
+    │   │   ├── __init__.py
+    │   │   └── aggregator.py      # R_{j,t} -> s_t (exact indicator & differentiable sigmoid)
+    │   ├── data_core/
+    │   │   ├── __init__.py
+    │   │   └── fred_loader.py     # Public FRED CSV loader + train-only zero-leakage normalization
+    │   └── analyzer/
+    │       ├── __init__.py
+    │       ├── regime.py          # Active Region I/II/III detector & 4-channel drift attribution
+    │       └── calibrate.py       # Differentiable Optax AdamW calibration (12 structural params)
+    ├── benchmarks/
+    │   ├── README.md
+    │   ├── test_franc_lapisan1.py # Standalone Layer-1 mathematical audit (M2, M5, M7, M8)
+    │   └── bench_us2008_gfc.py    # Strict zero-leakage US 2008 GFC (Bernanke era) benchmark
+    ├── notebooks/
+    │   └── README.md
+    └── tests/
+        ├── test_physics.py        # M2–M8 invariants & jax.grad finiteness (CPU/GPU f64 & TPU f32 safe)
+        ├── test_balance_sheet.py  # M1 equivalence & differentiable xi gradient
+        └── test_smoke.py          # Pipeline, Optax smoke & future-shock zero-leakage invariance test
+```
+
+---
+
+## Strict Zero-Leakage Protocol
+
+Analogous to homology-disjoint evaluation in molecular benchmarks, **`bench_us2008_gfc.py`** enforces a strict 2-period temporal split on **6 official FRED series** (`DRBLACBS`, `DRSFRMACBS`, `FEDFUNDS`, `WALCL`, `DRTSCILM`, `EXCSRESNS`):
+
+| Split | Period | Role |
+| :--- | :--- | :--- |
+| **`TRAIN` (Pre-Lehman)** | `2003-Q1 .. 2008-Q2` (`22` quarters) | All scalers (`fed_neutral`, floors, stds, `walcl_base`) and Optax parameters are fit **exclusively** here. |
+| **`UNSEEN TEST` (Post-Lehman)** | `2008-Q3 .. 2012-Q4` (`18` quarters) | Parameters and scalers are **frozen**. Evaluated via forward rollout (`r`, `ρ`, `RMSE`, `MAE`), independent `SLOOS` / `Excess Reserves` checks, and `v_t = 0` vs. official Fed balance-sheet (`WALCL`) counterfactuals. |
+
+Zero-leakage is mathematically enforced by `tests/test_smoke.py::test_zero_leakage_scaler_invariance_to_future_shocks`, which verifies that multiplying all future test data by `10×` produces **bit-for-bit identical** scalers and training arrays.
+
+---
+
+## Quickstart (Google Colab / CPU / GPU / TPU)
+
+```bash
+cd Monetra-Franc/franc
+pip install -e ".[dev]"
+
+# 1. Automated mathematical & zero-leakage verification suite (CPU/GPU recommended for float64)
+pytest
+
+# 2. Layer-1 standalone audit (M1–M8)
+python benchmarks/test_franc_lapisan1.py
+
+# 3. Strict zero-leakage US 2008 GFC benchmark (fetches official FRED CSVs & caches to data/fred_cache)
+python benchmarks/bench_us2008_gfc.py
+```
+
+*TPU Note:* `Monetra Franc` runs natively on TPU (`float32`). Exact `float64` tolerances (`1e-12` / `1e-9`) are enforced automatically on CPU/GPU and relaxed gracefully to `1e-6` on TPU hardware.
+
+---
+
+## Attribution & License
+
+* Source code is released under the **Apache License 2.0** ([`franc/LICENSE`](franc/LICENSE)). See [`franc/NOTICE`](franc/NOTICE) for full open-source and public-data attribution.
+* **Oikosnomos Labs** is an independent research laboratory and is not affiliated with or endorsed by Google, DeepMind, or the Federal Reserve System.
+
+---
+
+## Maintainers
+
+Developed at **[Oikosnomos Labs](https://oikosnomoslabs.vercel.app)** (Malang, Indonesia) by:
+* **Yovan F. Maitlen** — Founder, Chief AI/Economics Architect & Pure JAX Systems Lead
+* **Sean Aaron. O** — Mathematical Foundations & Analytical Theory Lead
