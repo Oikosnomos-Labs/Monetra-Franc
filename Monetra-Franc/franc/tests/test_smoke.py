@@ -48,6 +48,7 @@ def test_zero_leakage_scaler_invariance_to_future_shocks():
     drsfrmacbs_a = np.linspace(1.6, 10.2, n)
     fedfunds_a = np.linspace(5.0, 0.15, n)
     walcl_a = np.linspace(850_000.0, 2_400_000.0, n)
+    walcl_a[:4] = np.nan  # Mimic pre-Dec 2002 missing WALCL observations
     sloos_a = np.linspace(5.0, 80.0, n)
     excsres_a = np.linspace(1_500.0, 1_100_000.0, n)
 
@@ -58,18 +59,21 @@ def test_zero_leakage_scaler_invariance_to_future_shocks():
     drsfrmacbs_b = drsfrmacbs_a.copy()
     fedfunds_b = fedfunds_a.copy()
     walcl_b = walcl_a.copy()
+    sloos_b = sloos_a.copy()
     drblacbs_b[test_mask] *= 10.0
     drsfrmacbs_b[test_mask] *= 10.0
     fedfunds_b[test_mask] *= 10.0
     walcl_b[test_mask] *= 10.0
+    sloos_b[test_mask] *= 10.0
 
     panel_a = normalize_gfc_panel_zero_leakage(
         dates, drblacbs_a, drsfrmacbs_a, fedfunds_a, walcl_a, sloos_a, excsres_a, split_date=split_date
     )
     panel_b = normalize_gfc_panel_zero_leakage(
-        dates, drblacbs_b, drsfrmacbs_b, fedfunds_b, walcl_b, sloos_a, excsres_a, split_date=split_date
+        dates, drblacbs_b, drsfrmacbs_b, fedfunds_b, walcl_b, sloos_b, excsres_a, split_date=split_date
     )
 
     assert panel_a["scalers"] == panel_b["scalers"]
+    assert np.all(panel_a["train"]["v_struct"][:4] == 0.0)
     for key in ("s_obs", "delta_i", "v_struct", "z_shock"):
         assert np.array_equal(panel_a["train"][key], panel_b["train"][key])

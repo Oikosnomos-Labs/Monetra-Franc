@@ -51,7 +51,7 @@ def fit_episode(
     """Calibrate FrancParams to an observed fragility series via Optax AdamW."""
     anchor = baseline_params() if init_params is None else init_params
     raw = structural_to_raw(anchor)
-    optimizer = optax.chain(optax.clip_by_global_norm(1.0), optax.adamw(learning_rate=lr))
+    optimizer = optax.chain(optax.clip_by_global_norm(1.0), optax.adamw(learning_rate=lr, weight_decay=0.0))
     opt_state = optimizer.init(raw)
 
     def loss_fn(r: FrancParams) -> jax.Array:

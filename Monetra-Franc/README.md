@@ -86,8 +86,8 @@ Analogous to homology-disjoint evaluation in molecular benchmarks, **`bench_us20
 
 | Split | Period | Role |
 | :--- | :--- | :--- |
-| **`TRAIN` (Pre-Lehman)** | `2003-Q1 .. 2008-Q2` (`22` quarters) | All scalers (`fed_neutral`, floors, stds, `walcl_base`) and Optax parameters are fit **exclusively** here. |
-| **`UNSEEN TEST` (Post-Lehman)** | `2008-Q3 .. 2012-Q4` (`18` quarters) | Parameters and scalers are **frozen**. Evaluated via forward rollout (`r`, `ρ`, `RMSE`, `MAE`), independent `SLOOS` / `Excess Reserves` checks, and `v_t = 0` vs. official Fed balance-sheet (`WALCL`) counterfactuals. |
+| **`TRAIN` (Pre-Lehman)** | `1991-Q1 .. 2008-Q2` (`70` quarters, incl. 1991 & 2001 Dot-Com corporate cycles) | All scalers (`fed_neutral`, `walcl_base`) and Optax parameters are fit **exclusively** here. Uses direct zero-magic-number FRED proportions (`s = DRBLACBS / 100`, `z = max(DRTSCILM, 0) / 100`, `v = 0` pre-Dec 2002). |
+| **`UNSEEN TEST` (Post-Lehman)** | `2008-Q3 .. 2012-Q4` (`18` quarters) | Parameters and scalers are **frozen**. Evaluated via forward rollout (`r`, `ρ`, `RMSE`, `MAE`, observed vs. predicted peak), independent `Excess Reserves` checks, and `v_t = 0` vs. official Fed balance-sheet (`WALCL`) counterfactuals. |
 
 Zero-leakage is mathematically enforced by `tests/test_smoke.py::test_zero_leakage_scaler_invariance_to_future_shocks`, which verifies that multiplying all future test data by `10×` produces **bit-for-bit identical** scalers and training arrays.
 
