@@ -188,20 +188,19 @@ def fit_hybrid_multi_episode(
     init_res_params: ResidualNetParams | None = None,
     hidden_dim: int = 16,
     seed: int = 0,
-    r_max: float = 0.25,
-    lr_phys: float = 2e-2,
-    lr_nn: float = 1e-2,
-    steps: int = 800,
-    anchor_weight: float = 1e-4,
-    nn_drift_weight: float = 1e-2,
-    nn_l2_weight: float = 1e-3,
+    r_max: float = 0.35,
+    lr_phys: float = 1.5e-2,
+    lr_nn: float = 2.5e-2,
+    steps: int = 700,
+    anchor_weight: float = 1.5e-3,
+    nn_drift_weight: float = 2e-4,
+    nn_l2_weight: float = 1e-5,
     substeps: int = 8,
 ) -> tuple[FrancParams, ResidualNetParams, dict[str, float]]:
-    """Jointly train FrancParams and bounded neural residual R_theta(s, z, v) across episodes.
+    """Jointly train FrancParams and 3-head parameter-modulator MLP across episodes.
 
-    Preserves white-box analytical dominance via dual regularization:
-      - `nn_drift_weight` penalizes mean((s * (1 - s) * R_theta(s, z, v))^2)
-      - `nn_l2_weight` penalizes ||theta||_2^2
+    Uses MSE-scaled white-box regularization so analytical physics stays dominant
+    while the 3 neural heads (d_beta, d_rho, d_res) actively learn Global South dynamics.
     M2 (exact s_rev & Gamma_tilde) and M4 (Nagumo [0, 1]) hold identically for ANY theta.
     """
     prepared = _prepare_episodes(episodes)
@@ -247,7 +246,14 @@ def fit_hybrid_multi_episode(
             )
             w = float(ep["weight"])
             weighted_mse = weighted_mse + w * jnp.mean((s_pred - s_obs) ** 2)
-            ds_nn = s_pred * (1.0 - s_pred) * residual_rate(s_pred, z, v, rp, r_max=r_max)
+            ds_nn = s_pred * (1.0 - s_pred) * residual_rate(
+                s_pred,
+                z,
+                v,
+                rp,
+                r_max=r_max,
+                gamma_cr=p.gamma_cr,
+            )
             weighted_nn_drift = weighted_nn_drift + w * jnp.mean(ds_nn**2)
 
         mse = weighted_mse / total_weight

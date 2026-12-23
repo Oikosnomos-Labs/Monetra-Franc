@@ -22,6 +22,7 @@ from franc.physics.bifurcation import (
 from franc.physics.residual import (
     ResidualNetParams,
     init_residual_params,
+    residual_components,
     residual_rate,
     rhs_hybrid,
     rk4_step_hybrid,
@@ -50,6 +51,7 @@ __all__ = [
     "saddle_node_normal_form",
     "ResidualNetParams",
     "init_residual_params",
+    "residual_components",
     "residual_rate",
     "rhs_hybrid",
     "rk4_step_hybrid",

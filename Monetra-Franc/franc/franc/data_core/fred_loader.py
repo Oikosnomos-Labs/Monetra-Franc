@@ -551,14 +551,47 @@ def _slice_year_window(full: dict[str, np.ndarray | list[str]], start_year: int,
     return _slice_dict(full, mask)
 
 
+def make_sliding_windows(
+    full: dict[str, np.ndarray | list[str]],
+    window_len: int = 5,
+    stride: int = 2,
+    country_code: str = "EM",
+) -> list[dict[str, object]]:
+    """Slice a contiguous country panel into overlapping causal financial-cycle windows."""
+    n = len(full["dates"])
+    if window_len <= 0 or stride <= 0:
+        raise ValueError("window_len and stride must be positive.")
+    if n < window_len:
+        win = dict(full)
+        win["country"] = country_code
+        return [win]
+
+    starts = list(range(0, n - window_len + 1, stride))
+    last_start = n - window_len
+    if starts[-1] != last_start:
+        starts.append(last_start)
+
+    windows: list[dict[str, object]] = []
+    for st in starts:
+        mask = np.zeros(n, dtype=bool)
+        mask[st : st + window_len] = True
+        sliced: dict[str, object] = _slice_dict(full, mask)
+        sliced["country"] = country_code
+        windows.append(sliced)
+    return windows
+
+
 def build_global_south_country_disjoint_suite(
     cache_dir: str | Path | None = None,
     timeout: int = 30,
+    window_len: int = 5,
+    stride: int = 2,
 ) -> dict[str, object]:
     """Build a strictly country-disjoint 6-economy Global South benchmark suite.
 
-    - TRAIN  (4 economies, 0% overlap with holdout): IND, BRA, MEX, CHL
-    - HOLDOUT (2 unseen economies): IDN (full + 2013-2017 + 2020-2024 windows), ZAF (full)
+    - TRAIN   (4 economies, 0% overlap with holdout): IND, BRA, MEX, CHL
+              (also provides sliding 5-year financial-cycle `train_windows_5y`)
+    - HOLDOUT (2 unseen economies): IDN (2013-2017, 2020-2024, full), ZAF (2008-2012, 2019-2023, full)
     """
     train_codes = ("IND", "BRA", "MEX", "CHL")
     holdout_codes = ("IDN", "ZAF")
@@ -572,18 +605,33 @@ def build_global_south_country_disjoint_suite(
         for code in holdout_codes
     }
 
+    train_windows_5y: list[dict[str, object]] = []
+    for code in train_codes:
+        train_windows_5y.extend(
+            make_sliding_windows(
+                train_panels[code]["full"],
+                window_len=window_len,
+                stride=stride,
+                country_code=code,
+            )
+        )
+
     idn_full = holdout_panels["IDN"]["full"]
+    zaf_full = holdout_panels["ZAF"]["full"]
     unseen_windows = {
-        "IDN_FULL": idn_full,
         "IDN_2013_2017": _slice_year_window(idn_full, 2013, 2017),
         "IDN_2020_2024": _slice_year_window(idn_full, 2020, 2024),
-        "ZAF_FULL": holdout_panels["ZAF"]["full"],
+        "ZAF_2008_2012": _slice_year_window(zaf_full, 2008, 2012),
+        "ZAF_2019_2023": _slice_year_window(zaf_full, 2019, 2023),
+        "IDN_FULL": idn_full,
+        "ZAF_FULL": zaf_full,
     }
 
     return {
         "train_codes": train_codes,
         "holdout_codes": holdout_codes,
         "train_panels": train_panels,
+        "train_windows_5y": train_windows_5y,
         "holdout_panels": holdout_panels,
         "unseen_windows": unseen_windows,
     }

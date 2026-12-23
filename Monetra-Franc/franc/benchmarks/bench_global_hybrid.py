@@ -1,16 +1,13 @@
-"""Country-Disjoint Global South Zero-Leakage Hybrid Benchmark for Monetra Franc (Paper 0).
+"""Country-Disjoint Global South Zero-Leakage Hybrid Benchmark (Sliding 5y Windows).
 
-Eliminates US/Europe centrism by training ONLY on 4 Global South economies:
+Eliminates US/Europe centrism by training on ~30 overlapping 5-year financial-cycle windows
+from 4 Global South economies:
   TRAIN   : IND (India), BRA (Brazil), MEX (Mexico), CHL (Chile)
-  HOLDOUT : IDN (Indonesia: full + 2013-2017 Taper Tantrum + 2020-2024 COVID), ZAF (South Africa)
+  HOLDOUT : IDN (Indonesia: 2013-2017, 2020-2024, full 21y), ZAF (South Africa: 2008-2012, 2019-2023, full 17y)
 
-Compares 3 frozen models out-of-sample on unseen holdout countries:
-  1. Zero-Shot Paper 0 Baseline   (mu_phys, baseline_params, R_theta = 0)
-  2. Pure Physics Multi-EM Fit    (mu_phys, fit_multi_episode, R_theta = 0)
-  3. White-Box Hybrid JAX AI      (mu_phys + s(1-s) * R_theta(s, z, v))
-
-Audits M2 (exact Gamma_tilde / s_rev) and M4 (Nagumo [0, 1]) invariance post-training,
-plus white-box dominance: mean|ds_phys| vs mean|ds_nn|.
+Uses a 3-head theorem-safe White-Box Hybrid MLP outputting parameter modulations
+(d_beta, d_rho, d_res) gated by s*(1-s), with MSE-scaled regularization so ML actively
+improves dynamics while preserving exact M2 (0.00e+00) and M4 (0.00e+00) invariants.
 """
 
 from __future__ import annotations
@@ -70,7 +67,7 @@ def _to_episode(data: dict[str, object], dt_step: float = 1.0) -> dict[str, obje
     }
 
 
-def _audit_theorems_post_training(params, res_params, r_max: float = 0.25) -> tuple[float, float]:
+def _audit_theorems_post_training(params, res_params, r_max: float = 0.35) -> tuple[float, float]:
     drhs_ddi = jax.grad(rhs_hybrid, argnums=1)
     max_m2_err = 0.0
     max_m4_err = 0.0
@@ -90,72 +87,72 @@ def _params_to_dict(params) -> dict[str, float]:
     return {field: round(float(getattr(params, field)), 6) for field in params._fields}
 
 
+def _res_params_to_dict(rp) -> dict[str, object]:
+    return {
+        "w1": np.round(np.asarray(rp.w1), 6).tolist(),
+        "b1": np.round(np.asarray(rp.b1), 6).tolist(),
+        "w2": np.round(np.asarray(rp.w2), 6).tolist(),
+        "b2": np.round(np.asarray(rp.b2), 6).tolist(),
+    }
+
+
 def main() -> None:
-    print("=== Monetra Franc | Global-South-First Country-Disjoint White-Box Hybrid Benchmark ===")
+    print("=== Monetra Franc | Global-South 5y Sliding-Window 3-Head Hybrid Benchmark ===")
     print(f"JAX: {jax.__version__} | Devices: {jax.devices()} | Precision: {jnp.asarray(1.0).dtype}")
 
-    suite = build_global_south_country_disjoint_suite(cache_dir="data/wb_em_cache")
+    suite = build_global_south_country_disjoint_suite(cache_dir="data/wb_em_cache", window_len=5, stride=2)
     train_codes = suite["train_codes"]
     holdout_codes = suite["holdout_codes"]
-    print(f"[SPLIT] Country-Disjoint (0% overlap): TRAIN={list(train_codes)} | HOLDOUT={list(holdout_codes)}")
+    train_wins = suite["train_windows_5y"]
+    print(
+        f"[SPLIT] Country-Disjoint (0% overlap): TRAIN={list(train_codes)} ({len(train_wins)} sliding 5y windows) "
+        f"| HOLDOUT={list(holdout_codes)}"
+    )
 
-    for code in train_codes:
-        p = suite["train_panels"][code]
-        f = p["full"]
-        print(
-            f"  [TRAIN] {code} ({p['name']}, {p['region']}): "
-            f"{f['dates'][0][:4]}..{f['dates'][-1][:4]} (n={len(f['dates'])}, "
-            f"NPL {float(np.min(f['npl_pct'])):.2f}%..{float(np.max(f['npl_pct'])):.2f}%)"
-        )
-    for code in holdout_codes:
-        p = suite["holdout_panels"][code]
-        f = p["full"]
-        print(
-            f"  [UNSEEN] {code} ({p['name']}, {p['region']}): "
-            f"{f['dates'][0][:4]}..{f['dates'][-1][:4]} (n={len(f['dates'])}, "
-            f"NPL {float(np.min(f['npl_pct'])):.2f}%..{float(np.max(f['npl_pct'])):.2f}%)"
-        )
-
-    train_episodes = [_to_episode(suite["train_panels"][c]["full"], dt_step=1.0) for c in train_codes]
+    train_episodes = [_to_episode(w, dt_step=1.0) for w in train_wins]
     p0 = baseline_params()
-    r_max = 0.25
+    r_max = 0.35
+    anchor_w = 1.5e-3
+    nn_drift_w = 2e-4
+    nn_l2_w = 1e-5
 
-    print("\n--- 1. Training Pure Physics Multi-EM Fit (R_theta = 0) ---")
+    print("\n--- 1. Training Pure Physics Multi-EM Fit (R_theta = 0, anchor=1.5e-3) ---")
     p_phys, m_phys_tr = fit_multi_episode(
         train_episodes,
         init_params=p0,
-        lr=3e-2,
+        lr=2e-2,
         steps=600,
-        anchor_weight=1e-4,
+        anchor_weight=anchor_w,
         substeps=8,
     )
     print(f"[TRAIN Pure Physics EM] pooled_RMSE={m_phys_tr['pooled_rmse']:.4f} | pooled_MAE={m_phys_tr['pooled_mae']:.4f}")
 
-    print("\n--- 2. Training White-Box Hybrid JAX AI (mu_phys + s(1-s)*R_theta(s,z,v)) ---")
+    print("\n--- 2. Training 3-Head Hybrid JAX AI (d_beta, d_rho, d_res; nn_drift=2e-4, nn_l2=1e-5) ---")
     p_hyb, rp_hyb, m_hyb_tr = fit_hybrid_multi_episode(
         train_episodes,
         init_params=p0,
         hidden_dim=16,
         seed=0,
         r_max=r_max,
-        lr_phys=2e-2,
-        lr_nn=1e-2,
-        steps=800,
-        anchor_weight=1e-4,
-        nn_drift_weight=1e-2,
-        nn_l2_weight=1e-3,
+        lr_phys=1.5e-2,
+        lr_nn=2.5e-2,
+        steps=700,
+        anchor_weight=anchor_w,
+        nn_drift_weight=nn_drift_w,
+        nn_l2_weight=nn_l2_w,
         substeps=8,
     )
     print(
         f"[TRAIN Hybrid JAX AI]   pooled_RMSE={m_hyb_tr['pooled_rmse']:.4f} | pooled_MAE={m_hyb_tr['pooled_mae']:.4f} | "
         f"mean|ds_phys|={m_hyb_tr['mean_abs_ds_phys']:.5f} vs mean|ds_nn|={m_hyb_tr['mean_abs_ds_nn']:.5f} "
-        f"(nn_share={100.0 * m_hyb_tr['nn_share']:.1f}%)"
+        f"(nn_share={100.0 * m_hyb_tr['nn_share']:.1f}% | mean|d_beta|={m_hyb_tr['mean_abs_d_beta']:.4f}, "
+        f"mean|d_rho|={m_hyb_tr['mean_abs_d_rho']:.4f})"
     )
 
     print("\n=== FROZEN UNSEEN-COUNTRY EVALUATION (ZERO LEAKAGE) ===")
     header = (
-        f"{'Window':15s} | {'Model':16s} | {'r':>6s} | {'rho':>6s} | {'RMSE':>6s} | {'MAE':>6s} | "
-        f"{'|ds_phys|':>9s} | {'|ds_nn|':>8s} | {'NN%':>5s}"
+        f"{'Window':15s} | {'Model':15s} | {'r':>6s} | {'rho':>6s} | {'RMSE':>6s} | {'MAE':>6s} | "
+        f"{'|ds_phys|':>9s} | {'|ds_nn|':>8s} | {'NN%':>5s} | {'|dβ|':>6s} | {'|dρ|':>6s}"
     )
     print(header)
     print("-" * len(header))
@@ -185,8 +182,9 @@ def main() -> None:
         for model_name, y_pred, dom in preds:
             m = _metrics(y_true, y_pred)
             print(
-                f"{win_name:15s} | {model_name:16s} | {m['r']:+6.3f} | {m['rho']:+6.3f} | {m['rmse']:6.4f} | {m['mae']:6.4f} | "
-                f"{dom['mean_abs_ds_phys']:9.5f} | {dom['mean_abs_ds_nn']:8.5f} | {100.0 * dom['nn_share']:5.1f}"
+                f"{win_name:15s} | {model_name:15s} | {m['r']:+6.3f} | {m['rho']:+6.3f} | {m['rmse']:6.4f} | {m['mae']:6.4f} | "
+                f"{dom['mean_abs_ds_phys']:9.5f} | {dom['mean_abs_ds_nn']:8.5f} | {100.0 * dom['nn_share']:5.1f} | "
+                f"{dom['mean_abs_d_beta']:6.4f} | {dom['mean_abs_d_rho']:6.4f}"
             )
         print("-" * len(header))
 
@@ -196,11 +194,15 @@ def main() -> None:
 
     summary_json = {
         "train_codes": list(train_codes),
+        "train_windows_count": len(train_wins),
         "holdout_codes": list(holdout_codes),
         "pure_phys_em_params": _params_to_dict(p_phys),
         "hybrid_phys_params": _params_to_dict(p_hyb),
         "hybrid_r_max": r_max,
         "hybrid_train_nn_share": round(m_hyb_tr["nn_share"], 4),
+        "hybrid_train_mean_abs_d_beta": round(m_hyb_tr["mean_abs_d_beta"], 4),
+        "hybrid_train_mean_abs_d_rho": round(m_hyb_tr["mean_abs_d_rho"], 4),
+        "hybrid_res_params": _res_params_to_dict(rp_hyb),
     }
     print("\n[GLOBAL-SOUTH PARAMS JSON — Ready to sync to Policy Studio]")
     print(json.dumps(summary_json, indent=2))

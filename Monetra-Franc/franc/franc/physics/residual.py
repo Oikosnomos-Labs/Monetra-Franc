@@ -1,17 +1,22 @@
-"""Theorem-safe white-box neural residual module for Monetra Franc (Paper 0 Hybrid).
+"""Theorem-safe white-box hybrid parameter-modulator module for Monetra Franc (Paper 0).
 
 Augments the verified analytical master ODE WITHOUT modifying M1-M8 invariants:
 
-    ds/dt = mu_phys(s, delta_i, v, z; params) + s * (1 - s) * R_theta(s, z, v)
+    ds/dt = mu_phys(s, delta_i, v, z; params) + s * (1 - s) * R_theta(s, z, v; gamma_cr)
+
+where a lightweight 3-head pure-JAX MLP outputs state-dependent parameter modulations
+(Delta beta_theta, Delta rho_theta, R_res_theta) using scaled features (5*s, z, v):
+
+    R_theta(s, z, v; gamma_cr) = Delta beta_theta - Delta rho_theta / (1 + gamma_cr * s) + R_res_theta
 
 Guarantees by construction for ANY neural weights theta:
-  - M2 exact invariance: R_theta strictly excludes delta_i, so
+  - M2 exact invariance: all 3 heads strictly exclude delta_i, so
       d(ds/dt) / d(delta_i) == Gamma_tilde(s)
-    and s_rev = tau_d / (tau_d + tau_e) remains exact to machine precision.
+    and s_rev = tau_d / (tau_d + tau_e) remains exact to machine precision (0.00e+00).
   - M4 Nagumo [0, 1] boundary invariance: factor s * (1 - s) vanishes at s=0 and s=1,
     preserving ds/dt|_{s=0} = alpha(z) and ds/dt|_{s=1} = -rho0(z) / (1 + gamma_cr).
-  - Exact zero-init parity: output layer (w2, b2) initializes to zero so R_theta == 0
-    before training (starts identically on Sean's analytical Paper 0 ODE).
+  - Exact zero-init parity: output layer (w2, b2) initializes to exact zeros so all 3 heads
+    vanish identically before training.
 """
 
 from __future__ import annotations
@@ -26,7 +31,7 @@ from franc.physics.params import FrancParams
 
 
 class ResidualNetParams(NamedTuple):
-    """Lightweight pure-JAX residual MLP parameters (3 -> hidden_dim -> 1, tanh)."""
+    """Lightweight pure-JAX 3-head modulator MLP (3 -> hidden_dim -> 3, tanh)."""
 
     w1: jax.Array
     b1: jax.Array
@@ -35,15 +40,34 @@ class ResidualNetParams(NamedTuple):
 
 
 def init_residual_params(seed: int = 0, hidden_dim: int = 16) -> ResidualNetParams:
-    """Initialize a dtype-consistent residual MLP with strictly zero output weights."""
+    """Initialize a dtype-consistent 3-head MLP with strictly zero output weights."""
     dtype = jnp.asarray(1.0).dtype
     key = jax.random.PRNGKey(seed)
     scale = jnp.sqrt(jnp.asarray(2.0 / (3 + hidden_dim), dtype=dtype))
     w1 = jax.random.normal(key, (3, hidden_dim), dtype=dtype) * scale
     b1 = jnp.zeros((hidden_dim,), dtype=dtype)
-    w2 = jnp.zeros((hidden_dim, 1), dtype=dtype)
-    b2 = jnp.zeros((1,), dtype=dtype)
+    w2 = jnp.zeros((hidden_dim, 3), dtype=dtype)
+    b2 = jnp.zeros((3,), dtype=dtype)
     return ResidualNetParams(w1=w1, b1=b1, w2=w2, b2=b2)
+
+
+def residual_components(
+    s: jax.Array | float,
+    z: jax.Array | float,
+    v: jax.Array | float,
+    res_params: ResidualNetParams,
+    r_max: float = 0.35,
+) -> tuple[jax.Array, jax.Array, jax.Array]:
+    """Return bounded parameter-modulation heads (d_beta, d_rho, d_res).
+
+    Features use scaled fragility (5*s, z, v) to preserve sensitivity inside
+    real-world NPL bands s in [0.01, 0.15]. Strictly NO delta_i input.
+    """
+    s_b, z_b, v_b = jnp.broadcast_arrays(jnp.asarray(s), jnp.asarray(z), jnp.asarray(v))
+    x = jnp.stack([5.0 * s_b, z_b, v_b], axis=-1)
+    h = jnp.tanh(x @ res_params.w1 + res_params.b1)
+    out = r_max * jnp.tanh(h @ res_params.w2 + res_params.b2)
+    return out[..., 0], out[..., 1], out[..., 2]
 
 
 def residual_rate(
@@ -51,14 +75,13 @@ def residual_rate(
     z: jax.Array | float,
     v: jax.Array | float,
     res_params: ResidualNetParams,
-    r_max: float = 0.25,
+    r_max: float = 0.35,
+    gamma_cr: jax.Array | float = 7.5,
 ) -> jax.Array:
-    """Bounded residual rate R_theta(s, z, v) in (-r_max, r_max). Strictly NO delta_i input."""
-    s_b, z_b, v_b = jnp.broadcast_arrays(jnp.asarray(s), jnp.asarray(z), jnp.asarray(v))
-    x = jnp.stack([s_b, z_b, v_b], axis=-1)
-    h = jnp.tanh(x @ res_params.w1 + res_params.b1)
-    raw = (h @ res_params.w2 + res_params.b2)[..., 0]
-    return r_max * jnp.tanh(raw)
+    """Combined effective residual rate: d_beta - d_rho / (1 + gamma_cr * s) + d_res."""
+    s_arr = jnp.asarray(s)
+    d_beta, d_rho, d_res = residual_components(s_arr, z, v, res_params, r_max=r_max)
+    return d_beta - d_rho / (1.0 + gamma_cr * s_arr) + d_res
 
 
 def rhs_hybrid(
@@ -68,15 +91,22 @@ def rhs_hybrid(
     z: jax.Array | float,
     params: FrancParams,
     res_params: ResidualNetParams | None = None,
-    r_max: float = 0.25,
+    r_max: float = 0.35,
     eps: jax.Array | float | None = None,
 ) -> jax.Array:
-    """Hybrid white-box ODE RHS: mu_phys + s * (1 - s) * R_theta(s, z, v)."""
+    """Hybrid white-box ODE RHS: mu_phys + s * (1 - s) * R_theta(s, z, v; gamma_cr)."""
     s_arr = jnp.asarray(s)
     base = rhs_ode(s_arr, delta_i, v, z, params, eps=eps)
     if res_params is None:
         return base
-    return base + s_arr * (1.0 - s_arr) * residual_rate(s_arr, z, v, res_params, r_max=r_max)
+    return base + s_arr * (1.0 - s_arr) * residual_rate(
+        s_arr,
+        z,
+        v,
+        res_params,
+        r_max=r_max,
+        gamma_cr=params.gamma_cr,
+    )
 
 
 def rk4_step_hybrid(
@@ -87,7 +117,7 @@ def rk4_step_hybrid(
     dt: float,
     params: FrancParams,
     res_params: ResidualNetParams | None = None,
-    r_max: float = 0.25,
+    r_max: float = 0.35,
     eps: jax.Array | float | None = None,
 ) -> jax.Array:
     """Single explicit 4th-order Runge-Kutta step for the hybrid ODE on [0, 1]."""
@@ -109,7 +139,7 @@ def rollout_hybrid_episode(
     z_seq: jax.Array,
     dt_step: float = 1.0,
     substeps: int = 8,
-    r_max: float = 0.25,
+    r_max: float = 0.35,
 ) -> jax.Array:
     """Roll out s_t across a policy/shock sequence under the hybrid ODE.
 
@@ -148,9 +178,9 @@ def audit_hybrid_dominance(
     z_seq: jax.Array,
     params: FrancParams,
     res_params: ResidualNetParams | None,
-    r_max: float = 0.25,
+    r_max: float = 0.35,
 ) -> dict[str, float]:
-    """Quantify analytical physics vs. neural residual drift magnitudes."""
+    """Quantify analytical physics vs. neural modulation drift and parameter head magnitudes."""
     s_arr = jnp.asarray(s_seq)
     di_arr = jnp.asarray(delta_i_seq)
     v_arr = jnp.asarray(v_seq)
@@ -160,13 +190,27 @@ def audit_hybrid_dominance(
     mean_phys = float(jnp.mean(jnp.abs(ds_phys)))
     if res_params is None:
         mean_nn = 0.0
+        mean_d_beta = 0.0
+        mean_d_rho = 0.0
     else:
-        ds_nn = s_arr * (1.0 - s_arr) * residual_rate(s_arr, z_arr, v_arr, res_params, r_max=r_max)
+        d_beta, d_rho, _ = residual_components(s_arr, z_arr, v_arr, res_params, r_max=r_max)
+        ds_nn = s_arr * (1.0 - s_arr) * residual_rate(
+            s_arr,
+            z_arr,
+            v_arr,
+            res_params,
+            r_max=r_max,
+            gamma_cr=params.gamma_cr,
+        )
         mean_nn = float(jnp.mean(jnp.abs(ds_nn)))
+        mean_d_beta = float(jnp.mean(jnp.abs(d_beta)))
+        mean_d_rho = float(jnp.mean(jnp.abs(d_rho)))
 
     nn_share = mean_nn / (mean_phys + mean_nn + 1e-12)
     return {
         "mean_abs_ds_phys": mean_phys,
         "mean_abs_ds_nn": mean_nn,
         "nn_share": nn_share,
+        "mean_abs_d_beta": mean_d_beta,
+        "mean_abs_d_rho": mean_d_rho,
     }

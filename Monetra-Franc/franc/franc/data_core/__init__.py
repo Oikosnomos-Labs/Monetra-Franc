@@ -11,6 +11,7 @@ from franc.data_core.fred_loader import (
     build_italy_eurozone_panel,
     build_indonesia_fx_panel,
     build_em_country_panel,
+    make_sliding_windows,
     build_global_south_country_disjoint_suite,
 )
 
@@ -25,5 +26,6 @@ __all__ = [
     "build_italy_eurozone_panel",
     "build_indonesia_fx_panel",
     "build_em_country_panel",
+    "make_sliding_windows",
     "build_global_south_country_disjoint_suite",
 ]
