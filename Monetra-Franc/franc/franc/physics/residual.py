@@ -1,22 +1,23 @@
-"""Theorem-safe white-box hybrid parameter-modulator module for Monetra Franc (Paper 0).
+"""Theorem-safe origin-anchored white-box hybrid modulator for Monetra Franc (Paper 0).
 
 Augments the verified analytical master ODE WITHOUT modifying M1-M8 invariants:
 
     ds/dt = mu_phys(s, delta_i, v, z; params) + s * (1 - s) * R_theta(s, z, v; gamma_cr)
 
-where a lightweight 3-head pure-JAX MLP outputs state-dependent parameter modulations
-(Delta beta_theta, Delta rho_theta, R_res_theta) using scaled features (5*s, z, v):
+where a bias-free, origin-anchored 3-head pure-JAX MLP outputs state-dependent parameter
+modulations (Delta beta_theta, Delta rho_theta, R_res_theta) using scaled features (5*s, z, v):
 
-    R_theta(s, z, v; gamma_cr) = Delta beta_theta - Delta rho_theta / (1 + gamma_cr * s) + R_res_theta
+    h   = tanh(x @ w1 + b1) - tanh(b1)
+    out = r_max * tanh(h @ w2)                    # strictly ZERO at (s, z, v) = (0, 0, 0)
+    R_theta = d_beta - d_rho / (1 + gamma_cr * s) + d_res
 
 Guarantees by construction for ANY neural weights theta:
   - M2 exact invariance: all 3 heads strictly exclude delta_i, so
       d(ds/dt) / d(delta_i) == Gamma_tilde(s)
     and s_rev = tau_d / (tau_d + tau_e) remains exact to machine precision (0.00e+00).
-  - M4 Nagumo [0, 1] boundary invariance: factor s * (1 - s) vanishes at s=0 and s=1,
-    preserving ds/dt|_{s=0} = alpha(z) and ds/dt|_{s=1} = -rho0(z) / (1 + gamma_cr).
-  - Exact zero-init parity: output layer (w2, b2) initializes to exact zeros so all 3 heads
-    vanish identically before training.
+  - M4 Nagumo [0, 1] boundary invariance: factor s * (1 - s) vanishes at s=0 and s=1.
+  - Zero-bias origin anchoring: h(0, 0, 0) == 0 and out(0, 0, 0) == (0, 0, 0) for ANY
+    weights (w1, b1, w2), preventing the MLP from collapsing into a constant parameter shift.
 """
 
 from __future__ import annotations
@@ -31,24 +32,34 @@ from franc.physics.params import FrancParams
 
 
 class ResidualNetParams(NamedTuple):
-    """Lightweight pure-JAX 3-head modulator MLP (3 -> hidden_dim -> 3, tanh)."""
+    """Origin-anchored, bias-free 3-head modulator MLP (3 -> hidden_dim -> 3, tanh)."""
 
     w1: jax.Array
     b1: jax.Array
     w2: jax.Array
-    b2: jax.Array
 
 
-def init_residual_params(seed: int = 0, hidden_dim: int = 16) -> ResidualNetParams:
-    """Initialize a dtype-consistent 3-head MLP with strictly zero output weights."""
+def init_residual_params(
+    seed: int = 0,
+    hidden_dim: int = 16,
+    output_scale: float = 0.0,
+) -> ResidualNetParams:
+    """Initialize a dtype-consistent origin-anchored 3-head MLP.
+
+    - `output_scale == 0.0`: exact zero-init parity with Paper 0 ODE (`w2 = 0`).
+    - `output_scale > 0.0`: small symmetry-breaking output weights to avoid the
+      zero-init saddle-point collapse (`w1 -> 0`) during joint Optax training.
+    """
     dtype = jnp.asarray(1.0).dtype
-    key = jax.random.PRNGKey(seed)
+    k1, k2, k3 = jax.random.split(jax.random.PRNGKey(seed), 3)
     scale = jnp.sqrt(jnp.asarray(2.0 / (3 + hidden_dim), dtype=dtype))
-    w1 = jax.random.normal(key, (3, hidden_dim), dtype=dtype) * scale
-    b1 = jnp.zeros((hidden_dim,), dtype=dtype)
-    w2 = jnp.zeros((hidden_dim, 3), dtype=dtype)
-    b2 = jnp.zeros((3,), dtype=dtype)
-    return ResidualNetParams(w1=w1, b1=b1, w2=w2, b2=b2)
+    w1 = jax.random.normal(k1, (3, hidden_dim), dtype=dtype) * scale
+    b1 = jax.random.normal(k2, (hidden_dim,), dtype=dtype) * jnp.asarray(0.1, dtype=dtype)
+    if output_scale == 0.0:
+        w2 = jnp.zeros((hidden_dim, 3), dtype=dtype)
+    else:
+        w2 = jax.random.normal(k3, (hidden_dim, 3), dtype=dtype) * jnp.asarray(output_scale, dtype=dtype)
+    return ResidualNetParams(w1=w1, b1=b1, w2=w2)
 
 
 def residual_components(
@@ -58,15 +69,15 @@ def residual_components(
     res_params: ResidualNetParams,
     r_max: float = 0.35,
 ) -> tuple[jax.Array, jax.Array, jax.Array]:
-    """Return bounded parameter-modulation heads (d_beta, d_rho, d_res).
+    """Return bounded origin-anchored parameter-modulation heads (d_beta, d_rho, d_res).
 
     Features use scaled fragility (5*s, z, v) to preserve sensitivity inside
-    real-world NPL bands s in [0.01, 0.15]. Strictly NO delta_i input.
+    real-world NPL bands s in [0.01, 0.15]. Strictly NO delta_i input and NO output bias.
     """
     s_b, z_b, v_b = jnp.broadcast_arrays(jnp.asarray(s), jnp.asarray(z), jnp.asarray(v))
     x = jnp.stack([5.0 * s_b, z_b, v_b], axis=-1)
-    h = jnp.tanh(x @ res_params.w1 + res_params.b1)
-    out = r_max * jnp.tanh(h @ res_params.w2 + res_params.b2)
+    h = jnp.tanh(x @ res_params.w1 + res_params.b1) - jnp.tanh(res_params.b1)
+    out = r_max * jnp.tanh(h @ res_params.w2)
     return out[..., 0], out[..., 1], out[..., 2]
 
 
@@ -180,7 +191,7 @@ def audit_hybrid_dominance(
     res_params: ResidualNetParams | None,
     r_max: float = 0.35,
 ) -> dict[str, float]:
-    """Quantify analytical physics vs. neural modulation drift and parameter head magnitudes."""
+    """Quantify analytical physics vs. neural modulation drift and state-dependence diagnostics."""
     s_arr = jnp.asarray(s_seq)
     di_arr = jnp.asarray(delta_i_seq)
     v_arr = jnp.asarray(v_seq)
@@ -192,6 +203,10 @@ def audit_hybrid_dominance(
         mean_nn = 0.0
         mean_d_beta = 0.0
         mean_d_rho = 0.0
+        std_d_beta = 0.0
+        std_d_rho = 0.0
+        w1_norm = 0.0
+        w2_norm = 0.0
     else:
         d_beta, d_rho, _ = residual_components(s_arr, z_arr, v_arr, res_params, r_max=r_max)
         ds_nn = s_arr * (1.0 - s_arr) * residual_rate(
@@ -205,6 +220,10 @@ def audit_hybrid_dominance(
         mean_nn = float(jnp.mean(jnp.abs(ds_nn)))
         mean_d_beta = float(jnp.mean(jnp.abs(d_beta)))
         mean_d_rho = float(jnp.mean(jnp.abs(d_rho)))
+        std_d_beta = float(jnp.std(d_beta))
+        std_d_rho = float(jnp.std(d_rho))
+        w1_norm = float(jnp.linalg.norm(res_params.w1))
+        w2_norm = float(jnp.linalg.norm(res_params.w2))
 
     nn_share = mean_nn / (mean_phys + mean_nn + 1e-12)
     return {
@@ -213,4 +232,8 @@ def audit_hybrid_dominance(
         "nn_share": nn_share,
         "mean_abs_d_beta": mean_d_beta,
         "mean_abs_d_rho": mean_d_rho,
+        "std_d_beta": std_d_beta,
+        "std_d_rho": std_d_rho,
+        "w1_norm": w1_norm,
+        "w2_norm": w2_norm,
     }

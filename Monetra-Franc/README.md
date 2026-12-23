@@ -13,11 +13,11 @@
 
 **Monetra Franc** (`Fr`) is the Paper 0 deterministic structural core from **Oikosnomos Labs** (Malang, Indonesia), built around *The Yovan–Sean Framework*. Implemented purely in differentiable **JAX** and **Optax**, it contains **only engine code, unit tests, and zero-leakage crisis benchmarks** (no black-box replacements, no plotting clutter).
 
-Instead of replacing economic theory with opaque correlations, `Monetra Franc` embeds exact corporate balance-sheet solvency aggregation, Three-Region monetary transmission ($s_{\text{rev}} = 0.15$, $s_{\text{crit}} = 0.40$), and saddle-node bifurcation mechanics ($z_{\text{crit}} = 0.477125$) directly into `jax.jit` / `jax.lax.scan` / `jax.vmap` primitives—and optionally reinforces the analytical drift via a **theorem-safe 3-head white-box parameter-modulator MLP** ($\Delta\beta_\theta, \Delta\rho_\theta, R_{\text{res},\theta}$):
+Instead of replacing economic theory with opaque correlations, `Monetra Franc` embeds exact corporate balance-sheet solvency aggregation, Three-Region monetary transmission ($s_{\text{rev}} = 0.15$, $s_{\text{crit}} = 0.40$), and saddle-node bifurcation mechanics ($z_{\text{crit}} = 0.477125$) directly into `jax.jit` / `jax.lax.scan` / `jax.vmap` primitives—and optionally reinforces the analytical drift via a **theorem-safe, origin-anchored, bias-free 3-head white-box modulator MLP** ($\Delta\beta_\theta, \Delta\rho_\theta, R_{\text{res},\theta}$):
 
 $$\frac{ds}{dt} = \mu_{\text{phys}}(s, \Delta i, v, z) + s(1-s)\left(\Delta\beta_\theta - \frac{\Delta\rho_\theta}{1 + \gamma_{\text{cr}} s} + R_{\text{res},\theta}\right)$$
 
-Because all three neural heads strictly exclude $\Delta i$ and are gated by $s(1-s)$, both **M2** (exact `s_rev` & $\tilde{\Gamma}(s)$) and **M4** (Nagumo `[0, 1]` boundary invariance) hold to machine precision (`0.00e+00`) for **any** neural weights $\theta$, while `audit_hybrid_dominance` monitors `mean|ds_phys|`, `mean|ds_nn|`, `mean|dβ|`, and `mean|dρ|`.
+Because the hidden layer is origin-anchored ($h = \tanh(x W_1 + b_1) - \tanh(b_1)$, bias-free output $W_2$), excludes $\Delta i$, and is gated by $s(1-s)$, the network **cannot collapse into a constant parameter bias** while both **M2** (exact `s_rev` & $\tilde{\Gamma}(s)$) and **M4** (Nagumo `[0, 1]` boundary invariance) hold to machine precision (`0.00e+00`) for **any** weights $\theta$. `audit_hybrid_dominance` reports `mean|ds_phys|`, `mean|ds_nn|`, `std(dβ)`, `std(dρ)`, and `||W1||`/`||W2||`.
 
 ---
 

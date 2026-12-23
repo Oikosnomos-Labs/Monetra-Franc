@@ -1,4 +1,4 @@
-"""Theorem-safety invariants for Monetra Franc 3-head White-Box Hybrid AI & Global South loaders."""
+"""Theorem-safety invariants for Monetra Franc origin-anchored White-Box Hybrid AI."""
 
 import jax
 jax.config.update("jax_enable_x64", True)
@@ -28,18 +28,17 @@ TOL_TIGHT = 1e-12 if IS_F64 else 1e-6
 
 def _random_nonzero_residual(seed: int = 42, hidden_dim: int = 16, scale: float = 2.0) -> ResidualNetParams:
     dtype = jnp.asarray(1.0).dtype
-    k1, k2, k3, k4 = jax.random.split(jax.random.PRNGKey(seed), 4)
+    k1, k2, k3 = jax.random.split(jax.random.PRNGKey(seed), 3)
     return ResidualNetParams(
         w1=jax.random.normal(k1, (3, hidden_dim), dtype=dtype) * scale,
         b1=jax.random.normal(k2, (hidden_dim,), dtype=dtype) * scale,
         w2=jax.random.normal(k3, (hidden_dim, 3), dtype=dtype) * scale,
-        b2=jax.random.normal(k4, (3,), dtype=dtype) * scale,
     )
 
 
 def test_hybrid_zero_init_matches_exact_physics():
     p = baseline_params()
-    rp = init_residual_params(seed=0, hidden_dim=16)
+    rp = init_residual_params(seed=0, hidden_dim=16, output_scale=0.0)
 
     db, dr, dres = residual_components(0.08, 0.30, 0.10, rp, r_max=0.35)
     assert float(db) == pytest.approx(0.0, abs=TOL_TIGHT)
@@ -57,6 +56,18 @@ def test_hybrid_zero_init_matches_exact_physics():
     s_hyb = rollout_hybrid_episode(p, rp, 0.08, di_seq, v_seq, z_seq, dt_step=0.25, substeps=5)
     s_phys = rollout_episode(p, 0.08, di_seq, v_seq, z_seq, dt_step=0.25, substeps=5)
     assert np.allclose(np.asarray(s_hyb), np.asarray(s_phys), atol=TOL_TIGHT, rtol=0.0)
+
+
+def test_hybrid_origin_anchored_no_constant_bias():
+    rp = _random_nonzero_residual(seed=21, scale=2.0)
+    db0, dr0, dres0 = residual_components(0.0, 0.0, 0.0, rp, r_max=0.35)
+    assert float(db0) == pytest.approx(0.0, abs=TOL_TIGHT)
+    assert float(dr0) == pytest.approx(0.0, abs=TOL_TIGHT)
+    assert float(dres0) == pytest.approx(0.0, abs=TOL_TIGHT)
+
+    # Away from origin, output must genuinely vary with state
+    db1, dr1, _ = residual_components(0.10, 0.35, 0.0, rp, r_max=0.35)
+    assert abs(float(db1)) > 1e-4 or abs(float(dr1)) > 1e-4
 
 
 def test_hybrid_preserves_m4_nagumo_invariance_arbitrary_weights():
@@ -119,13 +130,14 @@ def test_hybrid_multi_episode_training_smoke_and_dominance():
         init_params=p0,
         hidden_dim=8,
         seed=0,
+        output_scale=1e-2,
         r_max=0.35,
-        lr_phys=1.5e-2,
-        lr_nn=2.5e-2,
+        lr_phys=5e-3,
+        lr_nn=2e-2,
         steps=100,
-        anchor_weight=1.5e-3,
-        nn_drift_weight=2e-4,
-        nn_l2_weight=1e-5,
+        anchor_weight=5e-3,
+        nn_drift_weight=1e-3,
+        nn_l2_weight=1e-4,
     )
 
     assert np.isfinite(metrics["pooled_rmse"])
@@ -136,7 +148,7 @@ def test_hybrid_multi_episode_training_smoke_and_dominance():
     dom = audit_hybrid_dominance(ep1_s, ep1_di, ep1_v, ep1_z, fit_p, fit_rp, r_max=0.35)
     assert dom["mean_abs_ds_phys"] > 0.0
     assert 0.0 <= dom["nn_share"] < 1.0
-    assert "mean_abs_d_beta" in dom and "mean_abs_d_rho" in dom
+    assert dom["w1_norm"] > 0.0 and dom["w2_norm"] > 0.0
 
 
 def test_em_panel_zero_leakage_and_sliding_windows():

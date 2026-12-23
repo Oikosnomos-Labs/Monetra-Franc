@@ -188,26 +188,34 @@ def fit_hybrid_multi_episode(
     init_res_params: ResidualNetParams | None = None,
     hidden_dim: int = 16,
     seed: int = 0,
+    output_scale: float = 1e-2,
     r_max: float = 0.35,
-    lr_phys: float = 1.5e-2,
-    lr_nn: float = 2.5e-2,
+    lr_phys: float = 3e-3,
+    lr_nn: float = 1.5e-2,
     steps: int = 700,
-    anchor_weight: float = 1.5e-3,
-    nn_drift_weight: float = 2e-4,
-    nn_l2_weight: float = 1e-5,
+    anchor_weight: float = 5e-3,
+    nn_drift_weight: float = 1e-3,
+    nn_l2_weight: float = 1e-4,
     substeps: int = 8,
 ) -> tuple[FrancParams, ResidualNetParams, dict[str, float]]:
-    """Jointly train FrancParams and 3-head parameter-modulator MLP across episodes.
+    """Jointly train FrancParams and origin-anchored bias-free 3-head modulator MLP.
 
-    Uses MSE-scaled white-box regularization so analytical physics stays dominant
-    while the 3 neural heads (d_beta, d_rho, d_res) actively learn Global South dynamics.
-    M2 (exact s_rev & Gamma_tilde) and M4 (Nagumo [0, 1]) hold identically for ANY theta.
+    Enforces a white-box physics-first hierarchy:
+      - `output_scale > 0` breaks the zero-init saddle-point collapse (`w1 -> 0`).
+      - `nn_l2_weight` regularizes strictly `rp.w2` (not `w1`/`b1`).
+      - `anchor_weight` + `nn_drift_weight` preserve analytical dominance while
+        allowing genuine state-dependent (s, z, v) nonlinear corrections.
+      - M2 (exact s_rev & Gamma_tilde) and M4 (Nagumo [0, 1]) hold identically for ANY theta.
     """
     prepared = _prepare_episodes(episodes)
     total_weight = sum(float(ep["weight"]) for ep in prepared)
     anchor = baseline_params() if init_params is None else init_params
     raw_phys = structural_to_raw(anchor)
-    res_init = init_residual_params(seed=seed, hidden_dim=hidden_dim) if init_res_params is None else init_res_params
+    res_init = (
+        init_residual_params(seed=seed, hidden_dim=hidden_dim, output_scale=output_scale)
+        if init_res_params is None
+        else init_res_params
+    )
 
     state = {"phys": raw_phys, "nn": res_init}
     labels = {
@@ -261,7 +269,8 @@ def fit_hybrid_multi_episode(
         anchor_leaves = jax.tree_util.tree_leaves(anchor)
         p_leaves = jax.tree_util.tree_leaves(p)
         phys_reg = sum(jnp.sum((a - b) ** 2) for a, b in zip(p_leaves, anchor_leaves))
-        nn_l2 = sum(jnp.sum(leaf**2) for leaf in jax.tree_util.tree_leaves(rp))
+        # Regularize strictly the output weights w2 so w1/b1 cannot collapse to zero
+        nn_l2 = jnp.sum(rp.w2**2)
         return mse + anchor_weight * phys_reg + nn_drift_weight * nn_drift_pen + nn_l2_weight * nn_l2
 
     @jax.jit
