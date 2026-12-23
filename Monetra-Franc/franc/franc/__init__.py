@@ -19,9 +19,23 @@ from franc.physics import (
     find_z_crit,
     safety_margin,
     saddle_node_normal_form,
+    ResidualNetParams,
+    init_residual_params,
+    residual_rate,
+    rhs_hybrid,
+    rk4_step_hybrid,
+    rollout_hybrid_episode,
+    audit_hybrid_dominance,
 )
 from franc.balance_sheet import liquidity_stress_ratio, aggregate_fragility
-from franc.analyzer import classify_regime, explain_state, rollout_episode, fit_episode
+from franc.analyzer import (
+    classify_regime,
+    explain_state,
+    rollout_episode,
+    fit_episode,
+    fit_multi_episode,
+    fit_hybrid_multi_episode,
+)
 from franc.pipeline import run_regime_diagnosis, run_counterfactual_grid, compare_actual_vs_no_structural
 
 __all__ = [
@@ -43,12 +57,21 @@ __all__ = [
     "find_z_crit",
     "safety_margin",
     "saddle_node_normal_form",
+    "ResidualNetParams",
+    "init_residual_params",
+    "residual_rate",
+    "rhs_hybrid",
+    "rk4_step_hybrid",
+    "rollout_hybrid_episode",
+    "audit_hybrid_dominance",
     "liquidity_stress_ratio",
     "aggregate_fragility",
     "classify_regime",
     "explain_state",
     "rollout_episode",
     "fit_episode",
+    "fit_multi_episode",
+    "fit_hybrid_multi_episode",
     "run_regime_diagnosis",
     "run_counterfactual_grid",
     "compare_actual_vs_no_structural",

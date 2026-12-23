@@ -372,3 +372,218 @@ def build_indonesia_fx_panel(
         "test": _slice_dict(full, test_mask),
         "full": full,
     }
+
+
+GLOBAL_EM_SPECS: dict[str, dict[str, object]] = {
+    "IDN": {
+        "name": "Indonesia",
+        "region": "SE Asia",
+        "rate_id": "IRSTCI01IDM156N",
+        "fx_id": "CCUSMA02IDM618N",
+        "start_year": 2005,
+        "end_year": 2025,
+        "default_split_year": 2013,
+    },
+    "IND": {
+        "name": "India",
+        "region": "South Asia",
+        "rate_id": "IRSTCI01INM156N",
+        "fx_id": "DEXINUS",
+        "start_year": 2011,  # contiguous WB NPL window (avoids 2006-2010 gap)
+        "end_year": 2025,
+        "default_split_year": 2018,
+    },
+    "BRA": {
+        "name": "Brazil",
+        "region": "South America",
+        "rate_id": "IRSTCI01BRM156N",
+        "fx_id": "DEXBZUS",
+        "start_year": 2005,
+        "end_year": 2025,
+        "default_split_year": 2015,
+    },
+    "MEX": {
+        "name": "Mexico",
+        "region": "Latin America",
+        "rate_id": "IRSTCI01MXM156N",
+        "fx_id": "DEXMXUS",
+        "start_year": 2005,
+        "end_year": 2025,
+        "default_split_year": 2015,
+    },
+    "CHL": {
+        "name": "Chile",
+        "region": "South America",
+        "rate_id": "IRSTCI01CLM156N",
+        "fx_id": "CCUSMA02CLM618N",
+        "start_year": 2005,
+        "end_year": 2025,
+        "default_split_year": 2015,
+    },
+    "ZAF": {
+        "name": "South Africa",
+        "region": "Africa",
+        "rate_id": "IRSTCI01ZAM156N",
+        "fx_id": "DEXSFUS",
+        "start_year": 2008,
+        "end_year": 2024,
+        "default_split_year": 2016,
+    },
+}
+
+
+def normalize_em_panel_zero_leakage(
+    years: list[int],
+    npl_pct: np.ndarray,
+    policy_rate: np.ndarray,
+    fx_usd: np.ndarray,
+    split_year: int | None = None,
+    country_code: str = "EM",
+) -> dict[str, object]:
+    """Normalize an annual emerging-market macro panel with strict zero-leakage scalers.
+
+    - If `split_year` is provided: computes `rate_neutral` exclusively from `year < split_year`
+      and returns separate `train` and `test` slices.
+    - If `split_year` is None (for country-disjoint training/holdout episodes): computes a
+      causal early-window `rate_neutral` from the first `min(5, max(1, N // 3))` observations.
+    """
+    npl_pct = np.asarray(npl_pct, dtype=np.float64)
+    policy_rate = np.asarray(policy_rate, dtype=np.float64)
+    fx_usd = np.asarray(fx_usd, dtype=np.float64)
+    if not (len(years) == len(npl_pct) == len(policy_rate) == len(fx_usd)):
+        raise ValueError("All input arrays must have identical length.")
+
+    if split_year is not None:
+        train_mask = np.asarray([yr < split_year for yr in years], dtype=bool)
+        test_mask = ~train_mask
+        if not np.any(train_mask) or not np.any(test_mask):
+            raise ValueError(f"split_year={split_year} must yield non-empty train and test splits.")
+        rate_neutral = float(np.mean(policy_rate[train_mask]))
+        split_date = f"{split_year}-01-01"
+    else:
+        n_base = min(5, max(1, len(years) // 3))
+        rate_neutral = float(np.mean(policy_rate[:n_base]))
+        train_mask = None
+        test_mask = None
+        split_date = None
+
+    s_obs = np.clip(npl_pct / 100.0, 1e-4, 0.99)
+    delta_i = np.clip(policy_rate - rate_neutral, -5.5, 4.0)
+    z_shock = np.zeros(len(years), dtype=np.float64)
+    for i in range(1, len(years)):
+        z_shock[i] = float(np.clip((fx_usd[i] / fx_usd[i - 1] - 1.0) / 0.25, 0.0, 1.0))
+    v_struct = np.zeros(len(years), dtype=np.float64)
+
+    dates = [f"{yr}-01-01" for yr in years]
+    full: dict[str, np.ndarray | list[str]] = {
+        "dates": dates,
+        "s_obs": s_obs,
+        "delta_i": delta_i,
+        "v_struct": v_struct,
+        "z_shock": z_shock,
+        "npl_pct": npl_pct,
+        "policy_rate_pct": policy_rate,
+        "fx_usd": fx_usd,
+    }
+
+    out: dict[str, object] = {
+        "country": country_code.upper(),
+        "split_date": split_date,
+        "scalers": {"rate_neutral_pct": rate_neutral},
+        "full": full,
+    }
+    if train_mask is not None and test_mask is not None:
+        out["train"] = _slice_dict(full, train_mask)
+        out["test"] = _slice_dict(full, test_mask)
+    return out
+
+
+def build_em_country_panel(
+    iso3: str,
+    start_year: int | None = None,
+    end_year: int | None = None,
+    split_year: int | None = None,
+    cache_dir: str | Path | None = None,
+    timeout: int = 30,
+) -> dict[str, object]:
+    """Build an annual zero-leakage Global South panel from World Bank NPL + FRED rates/FX."""
+    code = iso3.upper()
+    if code not in GLOBAL_EM_SPECS:
+        raise KeyError(f"Unsupported ISO3={code!r}. Available: {sorted(GLOBAL_EM_SPECS)}")
+    spec = GLOBAL_EM_SPECS[code]
+    sy = int(spec["start_year"]) if start_year is None else int(start_year)
+    ey = int(spec["end_year"]) if end_year is None else int(end_year)
+    years = list(range(sy, ey + 1))
+
+    npl_map = fetch_worldbank_npl(code, timeout=timeout, cache_dir=cache_dir)
+    missing = [yr for yr in years if yr not in npl_map]
+    if missing:
+        raise KeyError(f"Missing World Bank NPL (FB.AST.NPER.ZS) for {code} in years: {missing}")
+
+    npl_pct = np.asarray([npl_map[yr] for yr in years], dtype=np.float64)
+    policy_rate = _to_annual_array(
+        fetch_fred_series(str(spec["rate_id"]), timeout=timeout, cache_dir=cache_dir),
+        years,
+    )
+    fx_usd = _to_annual_array(
+        fetch_fred_series(str(spec["fx_id"]), timeout=timeout, cache_dir=cache_dir),
+        years,
+    )
+
+    panel = normalize_em_panel_zero_leakage(
+        years=years,
+        npl_pct=npl_pct,
+        policy_rate=policy_rate,
+        fx_usd=fx_usd,
+        split_year=split_year,
+        country_code=code,
+    )
+    panel["name"] = str(spec["name"])
+    panel["region"] = str(spec["region"])
+    return panel
+
+
+def _slice_year_window(full: dict[str, np.ndarray | list[str]], start_year: int, end_year: int) -> dict[str, np.ndarray | list[str]]:
+    dates = full["dates"]
+    mask = np.asarray([start_year <= int(d[:4]) <= end_year for d in dates], dtype=bool)
+    if not np.any(mask):
+        raise ValueError(f"No observations inside {start_year}..{end_year}")
+    return _slice_dict(full, mask)
+
+
+def build_global_south_country_disjoint_suite(
+    cache_dir: str | Path | None = None,
+    timeout: int = 30,
+) -> dict[str, object]:
+    """Build a strictly country-disjoint 6-economy Global South benchmark suite.
+
+    - TRAIN  (4 economies, 0% overlap with holdout): IND, BRA, MEX, CHL
+    - HOLDOUT (2 unseen economies): IDN (full + 2013-2017 + 2020-2024 windows), ZAF (full)
+    """
+    train_codes = ("IND", "BRA", "MEX", "CHL")
+    holdout_codes = ("IDN", "ZAF")
+
+    train_panels = {
+        code: build_em_country_panel(code, split_year=None, cache_dir=cache_dir, timeout=timeout)
+        for code in train_codes
+    }
+    holdout_panels = {
+        code: build_em_country_panel(code, split_year=None, cache_dir=cache_dir, timeout=timeout)
+        for code in holdout_codes
+    }
+
+    idn_full = holdout_panels["IDN"]["full"]
+    unseen_windows = {
+        "IDN_FULL": idn_full,
+        "IDN_2013_2017": _slice_year_window(idn_full, 2013, 2017),
+        "IDN_2020_2024": _slice_year_window(idn_full, 2020, 2024),
+        "ZAF_FULL": holdout_panels["ZAF"]["full"],
+    }
+
+    return {
+        "train_codes": train_codes,
+        "holdout_codes": holdout_codes,
+        "train_panels": train_panels,
+        "holdout_panels": holdout_panels,
+        "unseen_windows": unseen_windows,
+    }

@@ -11,9 +11,13 @@
 
 ## Overview
 
-**Monetra Franc** (`Fr`) is the Paper 0 deterministic structural core from **Oikosnomos Labs** (Malang, Indonesia), built around *The Yovan–Sean Framework*. Implemented purely in differentiable **JAX** and **Optax**, it contains **only engine code, unit tests, and zero-leakage crisis benchmarks** (no black-box neural networks, no plotting clutter).
+**Monetra Franc** (`Fr`) is the Paper 0 deterministic structural core from **Oikosnomos Labs** (Malang, Indonesia), built around *The Yovan–Sean Framework*. Implemented purely in differentiable **JAX** and **Optax**, it contains **only engine code, unit tests, and zero-leakage crisis benchmarks** (no black-box replacements, no plotting clutter).
 
-Instead of fitting opaque correlations, `Monetra Franc` encodes exact corporate balance-sheet solvency aggregation, Three-Region monetary transmission ($s_{\text{rev}} = 0.15$, $s_{\text{crit}} = 0.40$), and saddle-node bifurcation mechanics ($z_{\text{crit}} = 0.477125$) directly into `jax.jit` / `jax.lax.scan` / `jax.vmap` primitives—training only **12 economically interpretable structural parameters**.
+Instead of replacing economic theory with opaque correlations, `Monetra Franc` embeds exact corporate balance-sheet solvency aggregation, Three-Region monetary transmission ($s_{\text{rev}} = 0.15$, $s_{\text{crit}} = 0.40$), and saddle-node bifurcation mechanics ($z_{\text{crit}} = 0.477125$) directly into `jax.jit` / `jax.lax.scan` / `jax.vmap` primitives—and optionally reinforces the analytical drift via a **theorem-safe bounded white-box residual MLP**:
+
+$$\frac{ds}{dt} = \mu_{\text{phys}}(s, \Delta i, v, z) + s(1-s)\,R_\theta(s, z, v)$$
+
+Because $R_\theta(s, z, v)$ strictly excludes $\Delta i$ and is gated by $s(1-s)$, both **M2** (exact `s_rev` & $\tilde{\Gamma}(s)$) and **M4** (Nagumo `[0, 1]` boundary invariance) hold to machine precision for **any** neural weights $\theta$, while `audit_hybrid_dominance` monitors `mean|ds_phys|` vs. `mean|ds_nn|`.
 
 ---
 
@@ -55,26 +59,29 @@ Monetra-Franc/
     │   │   ├── __init__.py
     │   │   ├── params.py          # FrancParams PyTree + softplus/sigmoid (rho0(1) > 0)
     │   │   ├── ode.py             # C(s), mu0, Gamma_tilde, RK4 (jax.lax.scan + jax.vmap)
-    │   │   └── bifurcation.py     # Exact cubic P(s;z), Vieta, Delta_3(z), z_crit, normal form
+    │   │   ├── bifurcation.py     # Exact cubic P(s;z), Vieta, Delta_3(z), z_crit, normal form
+    │   │   └── residual.py        # Theorem-safe white-box residual R_theta(s,z,v) & dominance audit
     │   ├── balance_sheet/
     │   │   ├── __init__.py
     │   │   └── aggregator.py      # R_{j,t} -> s_t (exact indicator & differentiable sigmoid)
     │   └── data_core/
     │       ├── __init__.py
-    │       └── fred_loader.py     # Public FRED & World Bank loaders + train-only zero-leakage splits
+    │       └── fred_loader.py     # FRED + World Bank Global South loaders (country-disjoint & temporal)
     │   └── analyzer/
     │       ├── __init__.py
     │       ├── regime.py          # Active Region I/II/III detector & 4-channel drift attribution
-    │       └── calibrate.py       # Differentiable Optax AdamW calibration (12 structural params)
+    │       └── calibrate.py       # Single/multi-episode & hybrid Optax AdamW calibration
     ├── benchmarks/
     │   ├── README.md
     │   ├── test_franc_lapisan1.py # Standalone Layer-1 mathematical audit (M2, M5, M7, M8)
     │   ├── bench_us2008_gfc.py    # Strict zero-leakage US 2008 GFC (Bernanke era) benchmark
-    │   └── bench_multi_crisis.py  # 5-year multi-crisis zero-leakage suite (US, Italy, Indonesia)
+    │   ├── bench_multi_crisis.py  # 5-year multi-crisis zero-leakage suite (US, Italy, Indonesia)
+    │   └── bench_global_hybrid.py # Country-disjoint Global South hybrid benchmark (IND,BRA,MEX,CHL -> IDN,ZAF)
     ├── notebooks/
     │   └── README.md
     └── tests/
         ├── test_physics.py        # M2–M8 invariants & jax.grad finiteness (CPU/GPU f64 & TPU f32 safe)
+        ├── test_hybrid.py         # Theorem-safe hybrid M2/M4 invariance, training smoke & EM zero-leakage
         ├── test_balance_sheet.py  # M1 equivalence & differentiable xi gradient
         └── test_smoke.py          # Pipeline, Optax smoke & future-shock zero-leakage invariance test
 ```
@@ -111,6 +118,9 @@ python benchmarks/bench_us2008_gfc.py
 
 # 4. Multi-crisis 5-year zero-leakage suite (US 2001, US 2008, Italy Eurozone, Indonesia Taper Tantrum + 2020 diagnostics)
 python benchmarks/bench_multi_crisis.py
+
+# 5. Global-South-First country-disjoint White-Box Hybrid benchmark (TRAIN: IND, BRA, MEX, CHL -> UNSEEN: IDN, ZAF)
+python benchmarks/bench_global_hybrid.py
 ```
 
 Default continuous forecast horizon is **`t_max = 5.0` years** (aligned with real financial cycles; `M8` analytical test explicitly uses `t_max = 35.0`).

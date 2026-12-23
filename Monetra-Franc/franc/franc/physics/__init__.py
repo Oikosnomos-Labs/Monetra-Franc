@@ -19,6 +19,15 @@ from franc.physics.bifurcation import (
     safety_margin,
     saddle_node_normal_form,
 )
+from franc.physics.residual import (
+    ResidualNetParams,
+    init_residual_params,
+    residual_rate,
+    rhs_hybrid,
+    rk4_step_hybrid,
+    rollout_hybrid_episode,
+    audit_hybrid_dominance,
+)
 
 __all__ = [
     "FrancParams",
@@ -39,4 +48,11 @@ __all__ = [
     "find_z_crit",
     "safety_margin",
     "saddle_node_normal_form",
+    "ResidualNetParams",
+    "init_residual_params",
+    "residual_rate",
+    "rhs_hybrid",
+    "rk4_step_hybrid",
+    "rollout_hybrid_episode",
+    "audit_hybrid_dominance",
 ]
