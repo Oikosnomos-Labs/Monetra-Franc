@@ -1,0 +1,32 @@
+cff-version: 1.2.0
+message: "If you use Monetra Franc in your research, please cite it using the metadata below."
+type: software
+title: "Monetra Franc: Pure JAX White-Box Three-Region Monetary Transmission and Saddle-Node Bifurcation Engine"
+version: 0.1.0
+date-released: 2026-12-29
+license: Apache-2.0
+repository-code: "https://github.com/Oikosnomos-Labs/Monetra-Franc"
+url: "https://oikosnomoslabs.vercel.app"
+abstract: >-
+  Monetra Franc (Generation 0 / Paper 0 of The Yovan-Sean Framework) is a
+  differentiable Pure JAX and Optax implementation of a deterministic
+  one-dimensional corporate balance-sheet fragility ODE exhibiting Three-Region
+  monetary phase-inversion (s_rev = 0.15, s_crit = 0.40), an exact cubic
+  equilibrium equation, and a saddle-node bifurcation (z_crit = 0.477125),
+  together with a theorem-preserving origin-anchored white-box hybrid MLP
+  residual (M2/M4 error = 0.00e+00) and zero-leakage multi-crisis benchmarks.
+keywords:
+  - jax
+  - macroeconomics
+  - monetary-policy
+  - dynamical-systems
+  - saddle-node-bifurcation
+  - financial-stability
+  - white-box-ai
+authors:
+  - family-names: Maitlen
+    given-names: Yovan F.
+    affiliation: "Oikosnomos Labs, Malang, Indonesia"
+  - family-names: "Aaron. O"
+    given-names: Sean
+    affiliation: "Oikosnomos Labs, Malang, Indonesia"

@@ -2,7 +2,8 @@
 
 **White-Box Structural Macro-Financial AI for Three-Region Monetary Transmission in Pure Differentiable JAX**
 
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](franc/LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![CI](https://github.com/Oikosnomos-Labs/Monetra-Franc/actions/workflows/ci.yml/badge.svg)](https://github.com/Oikosnomos-Labs/Monetra-Franc/actions/workflows/ci.yml)
 [![Built with JAX](https://img.shields.io/badge/Built%20with-JAX-orange.svg)](https://github.com/jax-ml/jax)
 [![Split: Zero-Leakage Temporal](https://img.shields.io/badge/Split-Zero--Leakage%202--Period-E2AC02.svg)](#strict-zero-leakage-protocol)
 [![Website](https://img.shields.io/badge/Lab-oikosnomoslabs.vercel.app-111111.svg)](https://oikosnomoslabs.vercel.app)
@@ -46,11 +47,15 @@ Layer 04 │ franc/analyzer/       — White-box 4-channel attribution, Optax ca
 ```text
 Monetra-Franc/
 ├── README.md
+├── LICENSE                        # Full Apache License 2.0
+├── NOTICE                         # Open-source, FRED & World Bank data attribution
+├── CITATION.cff                   # Machine-readable citation metadata
+├── .gitignore
+├── .github/
+│   └── workflows/
+│       └── ci.yml                 # Automated pytest + Layer-1 verification on push/PR
 └── franc/
-    ├── LICENSE
-    ├── NOTICE
     ├── pyproject.toml
-    ├── .gitignore
     ├── franc/
     │   ├── __init__.py
     │   ├── cli.py
@@ -104,6 +109,7 @@ Zero-leakage is mathematically enforced by `tests/test_smoke.py::test_zero_leaka
 ## Quickstart (Google Colab / CPU / GPU / TPU)
 
 ```bash
+git clone https://github.com/Oikosnomos-Labs/Monetra-Franc.git
 cd Monetra-Franc/franc
 pip install -e ".[dev]"
 
@@ -131,8 +137,9 @@ Default continuous forecast horizon is **`t_max = 5.0` years** (aligned with rea
 
 ## Attribution & License
 
-* Source code is released under the **Apache License 2.0** ([`franc/LICENSE`](franc/LICENSE)). See [`franc/NOTICE`](franc/NOTICE) for full open-source and public-data attribution.
-* **Oikosnomos Labs** is an independent research laboratory and is not affiliated with or endorsed by Google, DeepMind, or the Federal Reserve System.
+* Source code is released under the **Apache License 2.0** ([`LICENSE`](LICENSE)). See [`NOTICE`](NOTICE) for full open-source, FRED, and World Bank Open Data attribution.
+* Citation metadata is provided in [`CITATION.cff`](CITATION.cff) (GitHub **"Cite this repository"** ready).
+* **Oikosnomos Labs** is an independent research laboratory and is not affiliated with or endorsed by Google, DeepMind, the Federal Reserve System, or the World Bank Group.
 
 ---
 

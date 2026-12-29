@@ -1,0 +1,28 @@
+Monetra Franc (Gen 0 / Paper 0)
+Copyright 2026 Oikosnomos Labs (Yovan F. Maitlen & Sean Aaron. O)
+
+This product includes software and public data foundations developed by:
+
+Open-Source Software:
+- JAX (Google LLC) — Apache License 2.0
+- Optax (DeepMind Technologies Limited) — Apache License 2.0
+- NumPy (NumPy Developers) — BSD 3-Clause License
+
+Public Macroeconomic Data Sources:
+- Federal Reserve Economic Data (FRED), Federal Reserve Bank of St. Louis:
+  * US macro-financial panels: DRBLACBS, DRSFRMACBS, FEDFUNDS, WALCL,
+    DRTSCILM, EXCSRESNS
+  * Eurozone / Italy panel: ECBMRRFR, ECBASSETSW, IRLTLT01ITM156N,
+    IRLTLT01DEM156N
+  * Global South interbank rates & FX panels: IRSTCI01IDM156N,
+    CCUSMA02IDM618N, IRSTCI01INM156N, DEXINUS, IRSTCI01BRM156N, DEXBZUS,
+    IRSTCI01MXM156N, DEXMXUS, IRSTCI01CLM156N, CCUSMA02CLM618N,
+    IRSTCI01ZAM156N, DEXSFUS
+- World Bank Open Data (World Development Indicators / Global Financial
+  Development):
+  * Bank nonperforming loans to total gross loans (%): FB.AST.NPER.ZS
+    (Italy, Indonesia, India, Brazil, Mexico, Chile, South Africa)
+
+Oikosnomos Labs is an independent quantitative economics laboratory and is not
+affiliated with or endorsed by Google, DeepMind, the Federal Reserve System,
+or the World Bank Group.
