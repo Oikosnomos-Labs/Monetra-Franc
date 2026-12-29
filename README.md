@@ -50,6 +50,7 @@ Monetra-Franc/
 ├── LICENSE                        # Full Apache License 2.0
 ├── NOTICE                         # Open-source, FRED & World Bank data attribution
 ├── CITATION.cff                   # Machine-readable citation metadata
+├── .zenodo.json                   # Zenodo Software archival metadata (creators & affiliation)
 ├── .gitignore
 ├── .github/
 │   └── workflows/
@@ -138,7 +139,8 @@ Default continuous forecast horizon is **`t_max = 5.0` years** (aligned with rea
 ## Attribution & License
 
 * Source code is released under the **Apache License 2.0** ([`LICENSE`](LICENSE)). See [`NOTICE`](NOTICE) for full open-source, FRED, and World Bank Open Data attribution.
-* Citation metadata is provided in [`CITATION.cff`](CITATION.cff) (GitHub **"Cite this repository"** ready).
+* Citation metadata is provided in [`CITATION.cff`](CITATION.cff) (GitHub **"Cite this repository"** ready) and [`.zenodo.json`](.zenodo.json) (Zenodo Software archival metadata).
+* AI-assisted development tools were used for code scaffolding and documentation formatting; all mathematical formulations, symbolic/numerical invariants (`M1–M8`), zero-leakage protocols, and empirical benchmarks were independently audited and verified by the authors.
 * **Oikosnomos Labs** is an independent research laboratory and is not affiliated with or endorsed by Google, DeepMind, the Federal Reserve System, or the World Bank Group.
 
 ---
@@ -146,5 +148,5 @@ Default continuous forecast horizon is **`t_max = 5.0` years** (aligned with rea
 ## Maintainers
 
 Developed at **[Oikosnomos Labs](https://oikosnomoslabs.vercel.app)** (Malang, Indonesia) by:
-* **Yovan F. Maitlen** — Founder, Chief AI/Economics Architect & Pure JAX Systems Lead
-* **Sean Aaron. O** — Mathematical Foundations & Analytical Theory Lead
+* **Sean Aaron Orlando** — Mathematical Foundations & Analytical Theory Lead
+* **Yovan Fabiano Maitlen** — Founder, Chief AI/Economics Architect & Pure JAX Systems Lead

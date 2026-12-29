@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use Monetra Franc in your research, please cite it using the metadata below."
 type: software
 title: "Monetra Franc: Pure JAX White-Box Three-Region Monetary Transmission and Saddle-Node Bifurcation Engine"
-version: 0.1.0
+version: 0.1.1
 date-released: 2026-12-29
 license: Apache-2.0
 repository-code: "https://github.com/Oikosnomos-Labs/Monetra-Franc"
@@ -24,9 +24,9 @@ keywords:
   - financial-stability
   - white-box-ai
 authors:
+  - family-names: Orlando
+    given-names: Sean Aaron
+    affiliation: "Oikosnomos Labs"
   - family-names: Maitlen
-    given-names: Yovan F.
-    affiliation: "Oikosnomos Labs, Malang, Indonesia"
-  - family-names: "Aaron. O"
-    given-names: Sean
-    affiliation: "Oikosnomos Labs, Malang, Indonesia"
+    given-names: Yovan Fabiano
+    affiliation: "Oikosnomos Labs"
